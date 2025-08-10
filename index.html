@@ -3,11 +3,312 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>3‑Month Training Plan Tracker</title>
-<!-- Shortened for brevity: this should contain the full HTML from plan_tracker_mobile.html -->
-<p>Full HTML app code goes here...</p>
+<title>3-Month Training Plan Tracker</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#0b0c10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+  :root { --bg:#0b0c10; --card:#121317; --text:#e8eaed; --muted:#9aa0a6; --accent:#7cc5ff; --ok:#34a853; --warn:#fbbc05; --grid:#2a2e34; }
+  html, body { background:var(--bg); color:var(--text); margin:0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  header { padding:16px; position:sticky; top:0; background:linear-gradient(to bottom, rgba(11,12,16,.98), rgba(11,12,16,.8)); backdrop-filter: blur(6px); z-index:10; }
+  h1 { font-size:20px; margin:0 0 6px; }
+  .sub { color:var(--muted); font-size:13px; }
+  .wrap { padding: 12px; max-width: 920px; margin: 0 auto; }
+  .card { background:var(--card); border:1px solid var(--grid); border-radius:14px; padding:14px; margin:12px 0; }
+  label { font-size:14px; color:var(--muted); }
+  input, select, button, textarea { font-size:16px; border-radius:10px; border:1px solid var(--grid); background:#0f1115; color:var(--text); padding:10px; }
+  button { background:#1a73e8; border:none; color:white; padding:10px 14px; border-radius:12px; }
+  button.alt { background:#2d333b; color:var(--text); }
+  .row { display:flex; gap:12px; flex-wrap:wrap; }
+  .row > * { flex:1 1 220px; }
+  .tag { display:inline-block; padding:4px 8px; border-radius:999px; font-size:12px; border:1px solid var(--grid); color:var(--muted); }
+  .muted { color:var(--muted); }
+  .ok { color:var(--ok); }
+  .warn { color:var(--warn); }
+  .grid { width:100%; border-collapse: collapse; }
+  .grid th, .grid td { border-bottom:1px solid var(--grid); padding:8px; font-size:14px; vertical-align:top; }
+  .grid th { text-align:left; color:var(--muted); font-weight:600; }
+  .pill { padding:4px 8px; border-radius:999px; font-size:12px; }
+  .pill.plan { background:#233b5e; }
+  .pill.done { background:#173f2a; }
+  .pill.skip { background:#3a2f14; }
+  .progress { height:10px; background:#1b1e24; border-radius:999px; overflow:hidden; }
+  .progress > div { height:100%; background:linear-gradient(90deg, #7cc5ff, #34a853); width:0%; }
+  .footer { color:var(--muted); font-size:12px; padding:30px 12px; text-align:center; }
+  .tiny { font-size:12px; }
+  .todayTitle { font-size:18px; font-weight:700; margin-bottom:6px; }
+  .checkRow { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .note { width:100%; min-height:60px; }
+  @media (display-mode: standalone) { header { padding-top: 28px; } }
+</style>
 </head>
+
 <body>
-<!-- App content -->
+  <header>
+    <h1>3-Month Training Plan Tracker</h1>
+    <div class="sub">Climbing-level core • Running • Flexibility — works offline, data saved on this device</div>
+  </header>
+
+  <div class="wrap">
+    <!-- Setup Card -->
+    <div class="card" id="setup">
+      <div class="row">
+        <div>
+          <label for="start">Plan start date</label><br>
+          <input type="date" id="start">
+        </div>
+        <div>
+          <label>Quick actions</label><br>
+          <button id="btnToday">Jump to today</button>
+          <button class="alt" id="btnReset">Reset progress</button>
+        </div>
+      </div>
+      <div class="row tiny">
+        <div>Week: <span id="wkLabel">–</span></div>
+        <div>Month in plan: <span id="moLabel">–</span></div>
+        <div>Completion: <span id="pctLabel">0%</span>
+          <div class="progress"><div id="bar"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Today Card -->
+    <div class="card" id="todayCard">
+      <div class="todayTitle">Today</div>
+      <div id="todayBody" class="muted">Pick a start date to generate your 12-week plan.</div>
+    </div>
+
+    <!-- Calendar -->
+    <div class="card" id="calendar">
+      <div class="row" style="align-items:center;">
+        <h3 style="margin:0;">12-Week Schedule</h3>
+        <div style="flex:1"></div>
+        <select id="typeFilter">
+          <option value="all">All types</option>
+          <option>Core</option>
+          <option>Run</option>
+          <option>Run-Intervals</option>
+          <option>Core+Flex</option>
+          <option>Optional-Easy</option>
+          <option>Rest</option>
+        </select>
+      </div>
+      <table class="grid" id="grid"></table>
+    </div>
+
+    <!-- Footer -->
+    <div class="footer">
+      Tip: On iPhone/iPad, tap <b>Share ▸ Add to Home Screen</b> to use this like an app.
+    </div>
+  </div>
+
+<script>
+// ---------- Plan logic (matches our training plan) ----------
+const CORE = {
+  1: ["Plank hold – 3×20–40 sec","Dead bug – 3×8 each side","Glute bridge – 3×12","Side plank – 3×15–30 sec/side","Hollow hold – 3×15–30 sec"],
+  2: ["Hollow rock – 3×8–12","Hanging knee raise (or lying leg raise) – 3×6–10","Single-leg glute bridge – 3×8/side","Mountain climber – 3×20–30 sec","Side plank with dip – 3×8–10/side"],
+  3: ["Front lever tuck hold (or tuck hang) – 3×10–20 sec","Toes-to-bar progression – 3×4–8","L-sit hold – 3×10–20 sec","Weighted hollow hold – 3×15–30 sec","Side plank with reach-through – 3×6–8/side"]
+};
+const FLEX = {
+  1: ["Hip flexor stretch – 30 sec/side","Hamstring stretch – 30 sec/side","Cat–cow – 6 reps","Child’s pose – 30 sec"],
+  2: ["Deep lunge with rotation – 30 sec/side","Dynamic hamstring sweep – 8 reps/leg","Shoulder pass-through (band/broom) – 8 reps","Standing quad stretch – 30 sec/side"],
+  3: ["PNF hamstring – 3×10 sec contract / 20 sec relax/side","Deep squat hold – 30 sec","Bridge stretch – 3×10–15 sec","Wall chest opener – 30 sec/side"]
+};
+const RUN = {
+  1: ["Week 1: 1 min run / 2 min walk × 8","Week 2: 2 min run / 2 min walk × 7","Week 3: 3 min run / 2 min walk × 6","Week 4: Continuous run 15–20 min"],
+  2: ["Week 5: 20 min continuous + intervals 6×(1 min fast / 1 min easy)","Week 6: 25 min continuous + intervals","Week 7: 25–30 min continuous + intervals","Week 8: 30 min continuous + intervals"],
+  3: ["Week 9: Long run 30–35 min + intervals 8×(1 min fast / 1 min easy)","Week 10: Long run 35–40 min + intervals","Week 11: Long run 35–40 min + intervals","Week 12: Long run 40 min + fun run or 5K test"]
+};
+const WEEK_PATTERN = [
+  ["Mon","Core"],["Tue","Run"],["Wed","Core"],["Thu","Run-Intervals"],["Fri","Core+Flex"],["Sat","Optional-Easy"],["Sun","Rest"]
+];
+
+function parseDate(s){ const d = new Date(s+"T00:00:00"); return isNaN(d) ? null : d; }
+function fmtDate(d){ return d.toISOString().slice(0,10); }
+function addDays(d,n){ const x=new Date(d); x.setDate(x.getDate()+n); return x; }
+function weekNo(start, day){ return Math.floor((day - start)/(7*24*3600*1000))+1; }
+function monthIdx(start, day){ const w = weekNo(start, day)-1; return w<4?1 : w<8?2 : 3; }
+
+// Storage helpers
+const KEY = "tp_mobile_v1";
+function saveState(state){ localStorage.setItem(KEY, JSON.stringify(state)); }
+function loadState(){ try{ return JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e){ return {}; } }
+
+// Build schedule
+function buildSchedule(start){
+  const rows=[];
+  for(let w=0; w<12; w++){
+    for(const [dayName, typ] of WEEK_PATTERN){
+      const offset = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].indexOf(dayName);
+      const dt = addDays(start, w*7 + offset);
+      const m = monthIdx(start, dt);
+      const wk = weekNo(start, dt);
+      let desc="";
+      if(typ.startsWith("Run")){
+        if(wk<=4) desc = RUN[1][wk-1];
+        else if(wk<=8) desc = RUN[2][wk-5];
+        else desc = RUN[3][wk-9];
+      } else if(typ.startsWith("Core")) {
+        const title = m==1?"Core & Strength (Foundation)": m==2?"Core & Strength (Build)":"Core & Strength (Performance)";
+        desc = title + (typ==="Core+Flex"?" + Flexibility set":"");
+      } else if(typ==="Optional-Easy"){
+        desc = "Optional easy run/walk 20–40 min or active rest";
+      } else { desc = "Rest"; }
+      rows.push({date:fmtDate(dt), week:w+1, day:dayName, type:typ, desc, status:"planned", notes:""});
+    }
+  }
+  return rows;
+}
+
+// ---------- UI wiring ----------
+let state = loadState();
+const startInput = document.getElementById("start");
+if(state.start){ startInput.value = state.start; }
+const typeFilter = document.getElementById("typeFilter");
+typeFilter.value = state.filter || "all";
+
+function recalc(){
+  const start = parseDate(startInput.value);
+  const today = new Date(); today.setHours(0,0,0,0);
+
+  if(!start){
+    document.getElementById("todayBody").innerHTML = "Pick a start date to generate your 12-week plan.";
+    document.getElementById("grid").innerHTML="";
+    document.getElementById("wkLabel").textContent = "–";
+    document.getElementById("moLabel").textContent = "–";
+    document.getElementById("pctLabel").textContent = "0%";
+    document.getElementById("bar").style.width = "0%";
+    return;
+  }
+
+  if(!state.schedule || state.start !== fmtDate(start)) state.schedule = buildSchedule(start);
+  state.start = fmtDate(start);
+
+  // Merge progress
+  const progress = state.progress || {};
+  for(const r of state.schedule){
+    const k = r.date + "|" + r.type;
+    if(progress[k]) { r.status = progress[k].status; r.notes = progress[k].notes; }
+  }
+
+  // Header stats
+  const wk = weekNo(start, today);
+  const mo = monthIdx(start, today);
+  document.getElementById("wkLabel").textContent = (wk>=1 && wk<=12) ? wk : "–";
+  document.getElementById("moLabel").textContent = (wk>=1 && wk<=12) ? mo : "–";
+  const total = state.schedule.length;
+  const done = state.schedule.filter(r=>r.status==="done").length;
+  const pct = Math.round(100*done/Math.max(total,1));
+  document.getElementById("pctLabel").textContent = pct + "%";
+  document.getElementById("bar").style.width = pct + "%";
+
+  // Today card
+  const todayRows = state.schedule.filter(r => r.date === fmtDate(today));
+  const body = document.getElementById("todayBody");
+  if(todayRows.length===0){
+    body.innerHTML = "Today is outside the 12-week window for the selected start date.";
+  } else {
+    body.innerHTML = "";
+    for(const r of todayRows){
+      const m = monthIdx(start, parseDate(r.date));
+      const wrap = document.createElement("div");
+      wrap.className = "card";
+      wrap.style.background="#0f1115";
+      wrap.style.border="1px solid #1f232a";
+      wrap.innerHTML = `<div class="checkRow"><div><b>${r.day} — ${r.type}</b><div class="tiny muted">${r.desc}</div></div>
+                        <select data-key="${r.date}|${r.type}" class="statSel">
+                          <option value="planned"${r.status==="planned"?" selected":""}>planned</option>
+                          <option value="done"${r.status==="done"?" selected":""}>done</option>
+                          <option value="skipped"${r.status==="skipped"?" selected":""}>skipped</option>
+                        </select></div>`;
+
+      const det = document.createElement("div"); det.className="tiny"; det.style.marginTop="6px";
+      if(r.type.startsWith("Core")){
+        const title = m==1?"Core & Strength (Foundation)": m==2?"Core & Strength (Build)":"Core & Strength (Performance)";
+        det.innerHTML = `<div><b>${title}</b></div><ul>${CORE[m].map(x=>`<li>${x}</li>`).join("")}</ul>
+                         ${r.type==="Core+Flex"?`<div><b>Flexibility (5–10 min)</b></div><ul>${FLEX[m].map(x=>`<li>${x}</li>`).join("")}</ul>`:""}`;
+      } else if(r.type.startsWith("Run")){
+        const wkToday = weekNo(start, parseDate(r.date));
+        const runTxt = wkToday<=4?RUN[1][wkToday-1] : wkToday<=8?RUN[2][wkToday-5] : RUN[3][wkToday-9];
+        det.innerHTML = `<div><b>Running focus this week</b></div><div>${runTxt}</div>`;
+      }
+      wrap.appendChild(det);
+
+      const notes = document.createElement("textarea"); notes.className="note"; notes.placeholder="Notes..."; notes.value = r.notes||"";
+      notes.dataset.key = r.date+"|"+r.type;
+      wrap.appendChild(notes);
+
+      const saveBtn = document.createElement("button"); saveBtn.textContent = "Save"; saveBtn.style.marginTop="6px";
+      saveBtn.onclick = ()=> saveRow(notes.dataset.key, notes.value, wrap.querySelector(".statSel").value);
+      wrap.appendChild(saveBtn);
+
+      body.appendChild(wrap);
+    }
+    attachHandlers();
+  }
+
+  // Calendar table
+  const grid = document.getElementById("grid");
+  const type = typeFilter.value;
+  const rows = [["Date","Week","Day","Type","Description","Status"]];
+  for(const r of state.schedule){
+    if(type!=="all" && r.type!==type) continue;
+    const pill = r.status==="done"?"pill done":"pill "+(r.status==="skipped"?"skip":"plan");
+    rows.push([r.date, r.week, r.day, r.type, r.desc, `<span class="${pill}">${r.status}</span>`]);
+  }
+  grid.innerHTML = rows.map((row,i)=> `<tr>${row.map((c,j)=> i===0? `<th>${c}</th>` : `<td>${c}</td>`).join("")}</tr>`).join("");
+
+  saveState(state);
+}
+
+function attachHandlers(){
+  document.querySelectorAll(".statSel").forEach(sel => {
+    sel.onchange = (e)=>{
+      const key = e.target.dataset.key;
+      const r = getRow(key);
+      r.status = e.target.value;
+      setRow(key, r);
+      recalc();
+    };
+  });
+}
+
+function getRow(key){
+  const [date,type] = key.split("|");
+  const r = state.schedule.find(x=> x.date===date && x.type===type);
+  return {...r};
+}
+function setRow(key, row){
+  const idx = state.schedule.findIndex(x=> x.date===row.date && x.type===row.type);
+  if(idx>=0) state.schedule[idx] = row;
+  if(!state.progress) state.progress={};
+  state.progress[key] = {status: row.status, notes: row.notes||""};
+  saveState(state);
+}
+function saveRow(key, notes, status){
+  const r = getRow(key);
+  r.notes = notes; r.status = status;
+  setRow(key, r);
+  recalc();
+}
+
+// Events
+startInput.addEventListener("change", recalc);
+document.getElementById("btnToday").addEventListener("click", ()=>{
+  window.scrollTo({top:0, behavior:"smooth"});
+});
+document.getElementById("btnReset").addEventListener("click", ()=>{
+  if(confirm("Reset all progress for this plan on this device?")){
+    state.progress={}; saveState(state); recalc();
+  }
+});
+typeFilter.addEventListener("change", ()=>{ state.filter = typeFilter.value; saveState(state); recalc(); });
+
+// Init
+recalc();
+</script>
 </body>
-</html>
+</html>  
